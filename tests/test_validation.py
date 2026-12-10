@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import pytest
 
+from distromod.utils.paths import file_uri_to_path
 from distromod.utils.validation import (
+    split_font_family_size,
     validate_backup_id,
     validate_font_size,
     validate_path,
@@ -78,3 +80,15 @@ def test_font_size():
         validate_font_size(1)
     with pytest.raises(ValueError):
         validate_font_size(100)
+
+
+def test_split_font_family_size():
+    assert split_font_family_size("Noto Sans 11") == ("Noto Sans", 11)
+    assert split_font_family_size("Inter") == ("Inter", None)
+    assert split_font_family_size("") == ("", None)
+
+
+def test_file_uri_to_path():
+    assert file_uri_to_path("file:///home/user/my%20wall.png") == "/home/user/my wall.png"
+    assert file_uri_to_path("/tmp/wall.png") == "/tmp/wall.png"
+    assert file_uri_to_path("") is None

@@ -43,10 +43,10 @@ def icon_theme_dirs() -> List[Path]:
 
 
 def _is_gtk_theme(path: Path) -> bool:
-    markers = ("gtk-2.0", "gtk-3.0", "gtk-4.0", "gtk-4.0", "index.theme")
+    markers = ("gtk-2.0", "gtk-3.0", "gtk-4.0")
     if (path / "index.theme").is_file():
         return True
-    return any((path / marker).is_dir() for marker in markers if marker != "index.theme")
+    return any((path / marker).is_dir() for marker in markers)
 
 
 def _is_icon_theme(path: Path) -> bool:

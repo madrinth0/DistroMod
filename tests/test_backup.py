@@ -56,3 +56,13 @@ def test_prune(tmp_path):
     removed = manager.prune(keep=1)
     assert removed == 2
     assert len(manager.list_backups()) == 1
+
+
+def test_prune_rejects_negative_keep(tmp_path):
+    import pytest
+
+    manager = BackupManager(tmp_path / "backups")
+    with pytest.raises(ValueError):
+        manager.prune(keep=-1)
+    with pytest.raises(ValueError):
+        manager.prune(keep=True)

@@ -30,6 +30,16 @@ def _kill_resident(program: str) -> None:
         run(["pkill", "-x", program], timeout=5)
 
 
+def _try_wayland_wallpaper(path: str) -> Optional[str]:
+    if which("swaybg"):
+        _kill_resident("swaybg")
+        if spawn(["swaybg", "-i", path, "-m", "fill"]):
+            return "swaybg"
+    if which("awww") and ok(["awww", "img", path]):
+        return "awww"
+    return None
+
+
 def apply_wallpaper(path: str) -> Optional[str]:
     """Apply ``path`` using the best available wallpaper tool.
 
@@ -39,12 +49,9 @@ def apply_wallpaper(path: str) -> Optional[str]:
     path = str(Path(path).expanduser())
 
     if is_wayland_session():
-        if which("swaybg"):
-            _kill_resident("swaybg")
-            if spawn(["swaybg", "-i", path, "-m", "fill"]):
-                return "swaybg"
-        if which("awww") and ok(["awww", "img", path]):
-            return "awww"
+        tool = _try_wayland_wallpaper(path)
+        if tool:
+            return tool
 
     candidates = [
         ["pcmanfm-qt", "--set-wallpaper", path],
@@ -59,13 +66,7 @@ def apply_wallpaper(path: str) -> Optional[str]:
             return argv[0]
 
     # Final Wayland fallbacks, in case the session type was misdetected.
-    if which("swaybg"):
-        _kill_resident("swaybg")
-        if spawn(["swaybg", "-i", path, "-m", "fill"]):
-            return "swaybg"
-    if which("awww") and ok(["awww", "img", path]):
-        return "awww"
-    return None
+    return _try_wayland_wallpaper(path)
 
 
 class WallpaperToolsMixin:

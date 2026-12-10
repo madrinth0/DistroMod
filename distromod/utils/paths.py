@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 from typing import List, Optional
+from urllib.parse import unquote, urlparse
 
 
 def home() -> Path:
@@ -48,3 +49,15 @@ def which(program: str) -> Optional[str]:
 def data_dirs_with_user() -> List[Path]:
     """Return data dirs including the user data home first."""
     return [xdg_data_home(), *xdg_data_dirs()]
+
+
+def file_uri_to_path(value: str) -> Optional[str]:
+    """Convert a ``file:///...`` URI (or plain absolute path) to a filesystem path."""
+    if not value:
+        return None
+    if value.startswith("file:"):
+        parsed = urlparse(value)
+        return unquote(parsed.path) or None
+    if value.startswith("/"):
+        return value
+    return None

@@ -12,7 +12,7 @@ import os
 import tempfile
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, Union
 
 from distromod import __version__
 from distromod.utils.logging import logger
@@ -24,6 +24,8 @@ KNOWN_KEYS = {
     "gtk_theme",
     "icon_theme",
     "cursor_theme",
+    "cursor_size",
+    "qt_theme",
     "wallpaper",
     "font",
     "color_scheme",
@@ -33,7 +35,7 @@ KNOWN_KEYS = {
 class PresetManager:
     """Export and import DistroMod presets."""
 
-    def export_preset(self, config: Dict[str, Any], output_path: str) -> str:
+    def export_preset(self, config: Dict[str, Any], output_path: Union[str, Path]) -> str:
         """Write ``config`` to ``output_path`` as a preset document.
 
         Args:
@@ -89,7 +91,7 @@ class PresetManager:
         logger.info("Exported preset to %s", path)
         return str(path)
 
-    def import_preset(self, input_path: str) -> Dict[str, str]:
+    def import_preset(self, input_path: Union[str, Path]) -> Dict[str, str]:
         """Load and validate a preset document.
 
         Args:
@@ -104,6 +106,8 @@ class PresetManager:
         """
         path = Path(input_path).expanduser()
         try:
+            if path.stat().st_size > MAX_PRESET_BYTES:
+                raise ValueError("Preset file is too large")
             raw = path.read_text(encoding="utf-8")
         except OSError as exc:
             raise ValueError(f"Cannot read preset {path}: {exc}") from exc

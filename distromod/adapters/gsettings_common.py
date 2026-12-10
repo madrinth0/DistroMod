@@ -10,12 +10,11 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import List, Optional
-from urllib.parse import unquote, urlparse
 
 from distromod.utils.exec import capture, run
 from distromod.utils.logging import logger
-from distromod.utils.paths import which, xdg_config_home
-from distromod.utils.validation import validate_font_size, validate_theme_name
+from distromod.utils.paths import file_uri_to_path, which, xdg_config_home
+from distromod.utils.validation import split_font_family_size, validate_font_size, validate_theme_name
 
 
 def _decode_gvariant_string(raw: str) -> Optional[str]:
@@ -160,13 +159,13 @@ class GSettingsMixin:
 
     def set_font(self, font_name: str, size: Optional[int] = None) -> None:
         size = validate_font_size(size)
-        family, embedded = _split_family_size(font_name)
+        family, embedded = split_font_family_size(font_name)
         if size is None and embedded is not None:
             font_name, size = family, embedded
         font_name = validate_theme_name(font_name, "font")
         if size is None:
             current = self.get_font()
-            _, size = _split_family_size(current)
+            _, size = split_font_family_size(current)
             size = size or 11
         self._gs_set(self.interface_schema, "font-name", f"{font_name} {size}")
 
@@ -175,7 +174,7 @@ class GSettingsMixin:
         if not raw:
             return "Unknown"
         if self.background_is_uri:
-            path = _uri_to_path(raw)
+            path = file_uri_to_path(raw)
             return path or raw
         return raw
 
@@ -231,23 +230,3 @@ class GSettingsMixin:
 
     def get_wallpaper_config_file(self) -> str:
         return self.dconf_user_db()
-
-
-def _split_family_size(value: str) -> tuple[str, Optional[int]]:
-    value = (value or "").strip()
-    if not value:
-        return "", None
-    parts = value.rsplit(" ", 1)
-    if len(parts) == 2 and parts[1].isdigit():
-        return parts[0], int(parts[1])
-    return value, None
-
-
-def _uri_to_path(value: str) -> Optional[str]:
-    if not value:
-        return None
-    if value.startswith("file:"):
-        return unquote(urlparse(value).path) or None
-    if value.startswith("/"):
-        return value
-    return None

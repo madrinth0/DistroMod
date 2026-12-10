@@ -17,7 +17,7 @@ from distromod.adapters.base import (
 from distromod.utils.exec import run
 from distromod.utils.logging import logger
 from distromod.utils.paths import which, xdg_config_home
-from distromod.utils.validation import validate_font_size, validate_theme_name
+from distromod.utils.validation import split_font_family_size, validate_font_size, validate_theme_name
 
 XSETTINGS = "xsettings"
 DESKTOP_CHANNEL = "xfce4-desktop"
@@ -102,12 +102,12 @@ class XfceAdapter(DesktopAdapter):
 
     def set_font(self, font_name: str, size: Optional[int] = None) -> None:
         size = validate_font_size(size)
-        family, embedded = _split_family_size(font_name)
+        family, embedded = split_font_family_size(font_name)
         if size is None and embedded is not None:
             font_name, size = family, embedded
         font_name = validate_theme_name(font_name, "font")
         if size is None:
-            _, size = _split_family_size(self.get_font())
+            _, size = split_font_family_size(self.get_font())
             size = size or 11
         self._set(XSETTINGS, "/Gtk/FontName", f"{font_name} {size}")
 
@@ -158,13 +158,3 @@ class XfceAdapter(DesktopAdapter):
 
     def get_wallpaper_config_file(self) -> str:
         return self._xml_path(DESKTOP_CHANNEL)
-
-
-def _split_family_size(value: str) -> tuple[str, Optional[int]]:
-    value = (value or "").strip()
-    if not value:
-        return "", None
-    parts = value.rsplit(" ", 1)
-    if len(parts) == 2 and parts[1].isdigit():
-        return parts[0], int(parts[1])
-    return value, None

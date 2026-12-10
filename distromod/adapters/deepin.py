@@ -23,8 +23,8 @@ from distromod.adapters.base import (
 from distromod.adapters.gsettings_common import (
     GSettingsMixin,
     _encode_gvariant_string,
-    _uri_to_path,
 )
+from distromod.utils.paths import file_uri_to_path
 
 _URI_RE = re.compile(r"'(?P<quoted>(?:[^'\\]|\\.)*)'|(?P<plain>file:[^\s'\]]+)")
 
@@ -78,7 +78,7 @@ class DeepinAdapter(GSettingsMixin, DesktopAdapter):
         uri = self._first_uri(raw)
         if not uri:
             return "Unknown"
-        return _uri_to_path(uri) or uri
+        return file_uri_to_path(uri) or uri
 
     def set_wallpaper(self, path: str) -> None:
         uri = Path(path).expanduser().as_uri()
