@@ -175,6 +175,8 @@ class BackupManager:
 
     def prune(self, keep: int = 10) -> int:
         """Keep only the ``keep`` most recent backups; return how many were removed."""
+        if isinstance(keep, bool) or not isinstance(keep, int) or keep < 0:
+            raise ValueError("keep must be a non-negative integer")
         backups = self.list_backups()
         removed = 0
         for backup in backups[keep:]:

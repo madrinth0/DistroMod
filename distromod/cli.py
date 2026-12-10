@@ -4,8 +4,9 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
-from typing import Dict, List, Optional
+from typing import Callable, Dict, List, Optional
 
 from distromod import __version__
 from distromod.core import DistroMod
@@ -75,9 +76,12 @@ Examples:
   distromod font set "Noto Sans" --size 11
   distromod color set BreezeDark      Set colour scheme
   distromod preset export config.json Export current settings
+  distromod preset show config.json   Inspect a preset file
   distromod preset import config.json Import a preset
   distromod backup list               List available backups
+  distromod backup show <id>          Inspect a backup manifest
   distromod backup restore <id>       Restore from a backup
+  distromod backup prune --keep 5     Keep only the 5 newest backups
             """,
         )
 
@@ -156,7 +160,13 @@ Examples:
         # font
         font_parser = subparsers.add_parser("font", help="Manage fonts")
         font_sub = font_parser.add_subparsers(dest="font_command")
-        font_sub.add_parser("list", help="List available fonts")
+        font_list = font_sub.add_parser("list", help="List available fonts")
+        font_list.add_argument(
+            "--filter", help="Case-insensitive substring filter"
+        )
+        font_list.add_argument(
+            "--all", action="store_true", help="Show all matching fonts instead of a 20-item sample"
+        )
         font_sub.add_parser("current", help="Show current font")
         font_set = font_sub.add_parser("set", help="Set font")
         font_set.add_argument("font", help="Font family name")
@@ -165,20 +175,21 @@ Examples:
         self._subparsers["font"] = font_parser
 
         # color scheme
-        color_parser = subparsers.add_parser("color", help="Manage colour scheme")
-        color_sub = color_parser.add_subparsers(dest="color_command")
-        color_sub.add_parser("list", help="List available colour schemes")
-        color_sub.add_parser("current", help="Show current colour scheme")
-        color_set = color_sub.add_parser("set", help="Set colour scheme")
-        color_set.add_argument("scheme", help="Colour scheme name")
-        color_parser.set_defaults(func=self.cmd_color)
-        self._subparsers["color"] = color_parser
+        self._subparsers["color"] = self._theme_command(
+            subparsers, "color", "Manage colour scheme", "scheme", self.cmd_color,
+            allow_list=True,
+        )
 
         # preset
         preset_parser = subparsers.add_parser("preset", help="Manage presets")
         preset_sub = preset_parser.add_subparsers(dest="preset_command")
         preset_export = preset_sub.add_parser("export", help="Export current configuration")
         preset_export.add_argument("output", help="Output file path")
+        preset_show = preset_sub.add_parser("show", help="Inspect a preset file")
+        preset_show.add_argument("input", help="Input file path")
+        preset_show.add_argument(
+            "--json", action="store_true", help="Emit machine-readable JSON"
+        )
         preset_import = preset_sub.add_parser("import", help="Import preset")
         preset_import.add_argument("input", help="Input file path")
         preset_import.add_argument(
@@ -191,10 +202,19 @@ Examples:
         backup_parser = subparsers.add_parser("backup", help="Manage backups")
         backup_sub = backup_parser.add_subparsers(dest="backup_command")
         backup_sub.add_parser("list", help="List available backups")
+        backup_show = backup_sub.add_parser("show", help="Inspect a backup manifest")
+        backup_show.add_argument("backup_id", help="Backup ID")
+        backup_show.add_argument(
+            "--json", action="store_true", help="Emit machine-readable JSON"
+        )
         backup_restore = backup_sub.add_parser("restore", help="Restore from backup")
         backup_restore.add_argument("backup_id", help="Backup ID")
         backup_delete = backup_sub.add_parser("delete", help="Delete a backup")
         backup_delete.add_argument("backup_id", help="Backup ID")
+        backup_prune = backup_sub.add_parser("prune", help="Remove older backups")
+        backup_prune.add_argument(
+            "--keep", type=int, default=10, help="Number of newest backups to keep (default: 10)"
+        )
         backup_parser.set_defaults(func=self.cmd_backup)
         self._subparsers["backup"] = backup_parser
 
@@ -212,7 +232,10 @@ Examples:
         parser = subparsers.add_parser(name, help=help_text)
         sub = parser.add_subparsers(dest=f"{name}_command")
         if allow_list or name == "gtk":
-            sub.add_parser("list", help="List available themes")
+            list_parser = sub.add_parser("list", help="List available themes")
+            list_parser.add_argument(
+                "--filter", help="Case-insensitive substring filter"
+            )
         sub.add_parser("current", help="Show current selection")
         set_parser = sub.add_parser("set", help="Set the theme")
         set_parser.add_argument(arg_name, help="Theme name")
@@ -238,12 +261,54 @@ Examples:
             return None
         return adapter
 
+    @staticmethod
+    def _filter_items(items: List[str], pattern: Optional[str]) -> List[str]:
+        if not pattern:
+            return items
+        needle = pattern.lower()
+        return [item for item in items if needle in item.lower()]
+
+    def _dispatch_theme_cmd(
+        self,
+        args: argparse.Namespace,
+        *,
+        cmd_name: str,
+        feature: str,
+        label: str,
+        list_fn: Callable[[], List[str]],
+        get_fn: Callable[[], str],
+        set_fn: Callable[[str], None],
+        arg_attr: str = "theme",
+    ) -> int:
+        action = getattr(args, f"{cmd_name}_command", None)
+        if self._sub_required(cmd_name, action):
+            return 2
+        if self._require_feature(feature, f"{label} customization not supported on this environment.") is None:
+            return 1
+
+        if action == "list":
+            items = self._filter_items(list_fn(), getattr(args, "filter", None))
+            print(f"\nAvailable {label}s:")
+            for item in items:
+                print(f"  • {item}")
+            if not items:
+                print("  (none found)")
+            return 0
+        if action == "current":
+            print(f"Current {label}: {get_fn()}")
+            return 0
+        if action == "set":
+            value = getattr(args, arg_attr)
+            print(f"Setting {label.lower()} to: {value}")
+            set_fn(value)
+            print(f"✓ {label} updated successfully")
+            return 0
+        return 0
+
     # -- commands -------------------------------------------------------------
 
     def cmd_status(self, args: argparse.Namespace) -> int:
         if getattr(args, "json", False):
-            import json
-
             data = self.distromod.status()
             data["version"] = __version__
             print(json.dumps(data, indent=2, sort_keys=True))
@@ -279,8 +344,6 @@ Examples:
         return 0
 
     def cmd_doctor(self, args: argparse.Namespace) -> int:
-        import json
-
         data = self.distromod.doctor()
         if getattr(args, "json", False):
             print(json.dumps(data, indent=2, sort_keys=True))
@@ -308,46 +371,26 @@ Examples:
         return 0
 
     def cmd_gtk(self, args: argparse.Namespace) -> int:
-        if self._sub_required("gtk", getattr(args, "gtk_command", None)):
-            return 2
-        if self._require_feature("gtk_theme", "GTK theme customization not supported on this environment.") is None:
-            return 1
-
-        if args.gtk_command == "list":
-            print("\nAvailable GTK Themes:")
-            for theme in self.distromod.list_gtk_themes():
-                print(f"  • {theme}")
-            return 0
-        if args.gtk_command == "current":
-            print(f"Current GTK Theme: {self.distromod.get_gtk_theme()}")
-            return 0
-        if args.gtk_command == "set":
-            print(f"Setting GTK theme to: {args.theme}")
-            self.distromod.set_gtk_theme(args.theme)
-            print("✓ GTK theme updated successfully")
-            return 0
-        return 0
+        return self._dispatch_theme_cmd(
+            args,
+            cmd_name="gtk",
+            feature="gtk_theme",
+            label="GTK Theme",
+            list_fn=self.distromod.list_gtk_themes,
+            get_fn=self.distromod.get_gtk_theme,
+            set_fn=self.distromod.set_gtk_theme,
+        )
 
     def cmd_icons(self, args: argparse.Namespace) -> int:
-        if self._sub_required("icons", getattr(args, "icons_command", None)):
-            return 2
-        if self._require_feature("icon_theme", "Icon theme customization not supported on this environment.") is None:
-            return 1
-
-        if args.icons_command == "list":
-            print("\nAvailable Icon Themes:")
-            for theme in self.distromod.list_icon_themes():
-                print(f"  • {theme}")
-            return 0
-        if args.icons_command == "current":
-            print(f"Current Icon Theme: {self.distromod.get_icon_theme()}")
-            return 0
-        if args.icons_command == "set":
-            print(f"Setting icon theme to: {args.theme}")
-            self.distromod.set_icon_theme(args.theme)
-            print("✓ Icon theme updated successfully")
-            return 0
-        return 0
+        return self._dispatch_theme_cmd(
+            args,
+            cmd_name="icons",
+            feature="icon_theme",
+            label="Icon Theme",
+            list_fn=self.distromod.list_icon_themes,
+            get_fn=self.distromod.get_icon_theme,
+            set_fn=self.distromod.set_icon_theme,
+        )
 
     def cmd_cursor(self, args: argparse.Namespace) -> int:
         if self._sub_required("cursor", getattr(args, "cursor_command", None)):
@@ -370,9 +413,14 @@ Examples:
             return 1
 
         if args.cursor_command == "list":
+            themes = self._filter_items(
+                self.distromod.list_cursor_themes(), getattr(args, "filter", None)
+            )
             print("\nAvailable Cursor Themes:")
-            for theme in self.distromod.list_cursor_themes():
+            for theme in themes:
                 print(f"  • {theme}")
+            if not themes:
+                print("  (none found)")
             return 0
         if args.cursor_command == "current":
             print(f"Current Cursor Theme: {self.distromod.get_cursor_theme()}")
@@ -385,28 +433,15 @@ Examples:
         return 0
 
     def cmd_qt(self, args: argparse.Namespace) -> int:
-        if self._sub_required("qt", getattr(args, "qt_command", None)):
-            return 2
-        if self._require_feature("qt_theme", "Qt/Kvantum theme customization not supported on this environment.") is None:
-            return 1
-
-        if args.qt_command == "list":
-            themes = self.distromod.list_qt_themes()
-            print("\nAvailable Qt/Kvantum Themes:")
-            for theme in themes:
-                print(f"  • {theme}")
-            if not themes:
-                print("  (none found)")
-            return 0
-        if args.qt_command == "current":
-            print(f"Current Qt/Kvantum Theme: {self.distromod.get_qt_theme()}")
-            return 0
-        if args.qt_command == "set":
-            print(f"Setting Qt/Kvantum theme to: {args.theme}")
-            self.distromod.set_qt_theme(args.theme)
-            print("✓ Qt/Kvantum theme updated successfully")
-            return 0
-        return 0
+        return self._dispatch_theme_cmd(
+            args,
+            cmd_name="qt",
+            feature="qt_theme",
+            label="Qt/Kvantum Theme",
+            list_fn=self.distromod.list_qt_themes,
+            get_fn=self.distromod.get_qt_theme,
+            set_fn=self.distromod.set_qt_theme,
+        )
 
     def cmd_wallpaper(self, args: argparse.Namespace) -> int:
         if self._sub_required("wallpaper", getattr(args, "wallpaper_command", None)):
@@ -431,12 +466,21 @@ Examples:
             return 1
 
         if args.font_command == "list":
-            fonts = self.distromod.list_fonts()
-            print("\nAvailable Fonts (sample):")
-            for font in fonts[:20]:
-                print(f"  • {font}")
-            if len(fonts) > 20:
-                print(f"  ... and {len(fonts) - 20} more")
+            pattern = getattr(args, "filter", None)
+            show_all = getattr(args, "all", False) or bool(pattern)
+            fonts = self._filter_items(self.distromod.list_fonts(), pattern)
+            if show_all:
+                print("\nAvailable Fonts:")
+                for font in fonts:
+                    print(f"  • {font}")
+                if not fonts:
+                    print("  (none found)")
+            else:
+                print("\nAvailable Fonts (sample):")
+                for font in fonts[:20]:
+                    print(f"  • {font}")
+                if len(fonts) > 20:
+                    print(f"  ... and {len(fonts) - 20} more (use --all to list all)")
             return 0
         if args.font_command == "current":
             print(f"Current Font: {self.distromod.get_font()}")
@@ -449,28 +493,16 @@ Examples:
         return 0
 
     def cmd_color(self, args: argparse.Namespace) -> int:
-        if self._sub_required("color", getattr(args, "color_command", None)):
-            return 2
-        if self._require_feature("color_scheme", "Colour scheme customization not supported on this environment.") is None:
-            return 1
-
-        if args.color_command == "list":
-            schemes = self.distromod.list_color_schemes()
-            print("\nAvailable Colour Schemes:")
-            for scheme in schemes:
-                print(f"  • {scheme}")
-            if not schemes:
-                print("  (none found)")
-            return 0
-        if args.color_command == "current":
-            print(f"Current Colour Scheme: {self.distromod.get_color_scheme()}")
-            return 0
-        if args.color_command == "set":
-            print(f"Setting colour scheme to: {args.scheme}")
-            self.distromod.set_color_scheme(args.scheme)
-            print("✓ Colour scheme updated successfully")
-            return 0
-        return 0
+        return self._dispatch_theme_cmd(
+            args,
+            cmd_name="color",
+            feature="color_scheme",
+            label="Colour Scheme",
+            list_fn=self.distromod.list_color_schemes,
+            get_fn=self.distromod.get_color_scheme,
+            set_fn=self.distromod.set_color_scheme,
+            arg_attr="scheme",
+        )
 
     def cmd_preset(self, args: argparse.Namespace) -> int:
         if self._sub_required("preset", getattr(args, "preset_command", None)):
@@ -480,6 +512,15 @@ Examples:
             print(f"Exporting current configuration to: {args.output}")
             self.distromod.export_preset(args.output)
             print(f"✓ Preset exported to {args.output}")
+            return 0
+        if args.preset_command == "show":
+            config = self.distromod.import_preset(args.input)
+            if getattr(args, "json", False):
+                print(json.dumps(config, indent=2, sort_keys=True))
+                return 0
+            print(f"\nPreset ({args.input}):")
+            for key, value in config.items():
+                print(f"  {key}: {value}")
             return 0
         if args.preset_command == "import":
             print(f"Importing preset from: {args.input}")
@@ -518,6 +559,18 @@ Examples:
                     f"({backup['files']} files)"
                 )
             return 0
+        if args.backup_command == "show":
+            manifest = self.distromod.get_backup(args.backup_id)
+            if manifest is None:
+                print(f"Error: Backup not found: {args.backup_id}")
+                return 1
+            if getattr(args, "json", False):
+                print(json.dumps(manifest, indent=2, sort_keys=True))
+                return 0
+            print(f"\nBackup {manifest.get('id', args.backup_id)} ({manifest.get('timestamp', '')}):")
+            for entry in manifest.get("files", []):
+                print(f"  • {entry.get('original')} -> {entry.get('stored')}")
+            return 0
         if args.backup_command == "restore":
             print(f"Restoring from backup: {args.backup_id}")
             self.distromod.restore_backup(args.backup_id)
@@ -527,6 +580,10 @@ Examples:
             print(f"Deleting backup: {args.backup_id}")
             self.distromod.delete_backup(args.backup_id)
             print("✓ Backup deleted successfully")
+            return 0
+        if args.backup_command == "prune":
+            removed = self.distromod.prune_backups(keep=args.keep)
+            print(f"✓ Removed {removed} old backup(s) (kept {args.keep})")
             return 0
         return 0
 

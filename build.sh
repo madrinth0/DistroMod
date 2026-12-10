@@ -20,14 +20,7 @@ rm -rf build dist
     --onefile \
     --name distromod \
     --paths . \
-    --hidden-import distromod.adapters.gnome \
-    --hidden-import distromod.adapters.kde \
-    --hidden-import distromod.adapters.hyprland \
-    --hidden-import distromod.adapters.xfce \
-    --hidden-import distromod.adapters.cinnamon \
-    --hidden-import distromod.adapters.mate \
-    --hidden-import distromod.adapters.lxqt \
-    --hidden-import distromod.adapters.generic \
+    --collect-submodules distromod.adapters \
     distromod/__main__.py
 
 echo

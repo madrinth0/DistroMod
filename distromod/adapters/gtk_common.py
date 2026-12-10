@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import List, Optional
 
 from distromod.utils.ini import read_value, set_value
-from distromod.utils.validation import validate_font_size, validate_theme_name
+from distromod.utils.validation import split_font_family_size, validate_font_size, validate_theme_name
 
 _GTK_GROUP = "Settings"
 _DEFAULT_FONT_SIZE = 11
@@ -76,17 +76,6 @@ class GtkSettingsMixin:
 
     # -- font -----------------------------------------------------------------
 
-    @staticmethod
-    def _split_font(value: str) -> tuple[str, Optional[int]]:
-        """Split ``"Family 11"`` into ``("Family", 11)``."""
-        value = (value or "").strip()
-        if not value:
-            return "", None
-        parts = value.rsplit(" ", 1)
-        if len(parts) == 2 and parts[1].isdigit():
-            return parts[0], int(parts[1])
-        return value, None
-
     def get_font(self) -> str:
         return self._gtk_read("gtk-font-name") or "Unknown"
 
@@ -94,7 +83,7 @@ class GtkSettingsMixin:
         font_name = validate_theme_name(font_name, "font")
         size = validate_font_size(size)
         if size is None:
-            _, existing = self._split_font(self._gtk_read("gtk-font-name") or "")
+            _, existing = split_font_family_size(self._gtk_read("gtk-font-name") or "")
             size = existing or _DEFAULT_FONT_SIZE
         self._gtk_write("gtk-font-name", f"{font_name} {size}")
 

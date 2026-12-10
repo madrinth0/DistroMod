@@ -5,7 +5,6 @@ from __future__ import annotations
 import os
 from pathlib import Path
 from typing import List, Optional
-from urllib.parse import unquote, urlparse
 
 from distromod.adapters.base import (
     DesktopAdapter,
@@ -20,10 +19,10 @@ from distromod.adapters.base import (
 )
 from distromod.adapters.gtk_common import GtkSettingsMixin
 from distromod.utils.exec import run
-from distromod.utils.ini import read_value, set_value
+from distromod.utils.ini import _atomic_write, read_value, set_value
 from distromod.utils.logging import logger
-from distromod.utils.paths import which, xdg_config_home, xdg_state_home
-from distromod.utils.validation import validate_font_size, validate_theme_name
+from distromod.utils.paths import file_uri_to_path, which, xdg_config_home, xdg_data_home, xdg_state_home
+from distromod.utils.validation import split_font_family_size, validate_font_size, validate_theme_name
 
 # KDE keyfile locations.
 KDEGLOBALS = xdg_config_home() / "kdeglobals"
@@ -135,7 +134,7 @@ class KdeAdapter(GtkSettingsMixin, DesktopAdapter):
 
     def list_color_schemes(self) -> List[str]:
         names = set()
-        for directory in (Path("/usr/share/color-schemes"), Path.home() / ".local/share/color-schemes"):
+        for directory in (Path("/usr/share/color-schemes"), xdg_data_home() / "color-schemes"):
             try:
                 if directory.is_dir():
                     for file in directory.glob("*.colors"):
@@ -177,7 +176,7 @@ class KdeAdapter(GtkSettingsMixin, DesktopAdapter):
 
     def set_font(self, font_name: str, size: Optional[int] = None) -> None:
         size = validate_font_size(size)
-        family, embedded = _split_family_size(font_name)
+        family, embedded = split_font_family_size(font_name)
         if size is None and embedded is not None:
             # ``set_font`` may receive a combined "Family 10" value from a
             # preset; split it back apart.
@@ -185,7 +184,7 @@ class KdeAdapter(GtkSettingsMixin, DesktopAdapter):
         font_name = validate_theme_name(font_name, "font")
         if size is None:
             current = self._parse_kde_font(read_value(KDEGLOBALS, "General", "font") or "")
-            _, size = _split_family_size(current)
+            _, size = split_font_family_size(current)
             size = size or 10
 
         value = _FONT_TEMPLATE.format(family=font_name, size=size)
@@ -201,7 +200,7 @@ class KdeAdapter(GtkSettingsMixin, DesktopAdapter):
             stripped = line.strip()
             if stripped.startswith("Image="):
                 value = stripped.split("=", 1)[1].strip()
-                path = _file_url_to_path(value)
+                path = file_uri_to_path(value)
                 if path:
                     return path
         try:
@@ -245,7 +244,7 @@ class KdeAdapter(GtkSettingsMixin, DesktopAdapter):
         if not changed:
             return False
         try:
-            target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            _atomic_write(target, lines)
         except OSError as exc:
             logger.debug("Could not write %s: %s", target, exc)
             return False
@@ -261,29 +260,6 @@ class KdeAdapter(GtkSettingsMixin, DesktopAdapter):
             if which(tool):
                 run([tool, *args], timeout=10)
                 break
-
-
-def _split_family_size(value: str) -> tuple[str, Optional[int]]:
-    """Split ``"Family 11"`` into ``("Family", 11)``."""
-    value = (value or "").strip()
-    if not value:
-        return "", None
-    parts = value.rsplit(" ", 1)
-    if len(parts) == 2 and parts[1].isdigit():
-        return parts[0], int(parts[1])
-    return value, None
-
-
-def _file_url_to_path(value: str) -> Optional[str]:
-    """Convert ``file:///path`` (or a plain path) to a filesystem path."""
-    if not value:
-        return None
-    if value.startswith("file:"):
-        parsed = urlparse(value)
-        return unquote(parsed.path) or None
-    if value.startswith("/"):
-        return value
-    return None
 
 
 def _iter_appletsrc_lines():

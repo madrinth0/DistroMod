@@ -52,3 +52,21 @@ def test_import_empty_config(tmp_path):
 def test_export_rejects_complex_value(tmp_path):
     with pytest.raises(ValueError):
         PresetManager().export_preset({"gtk_theme": ["a", "b"]}, tmp_path / "x.json")
+
+
+def test_preset_preserves_cursor_size_and_qt_theme(tmp_path):
+    manager = PresetManager()
+    out = tmp_path / "kde.json"
+    manager.export_preset({"cursor_size": 32, "qt_theme": "Kvantum-Dark"}, out)
+    loaded = manager.import_preset(out)
+    assert loaded == {"cursor_size": "32", "qt_theme": "Kvantum-Dark"}
+
+
+def test_import_rejects_oversized_file(tmp_path, monkeypatch):
+    import distromod.presets as presets_mod
+
+    monkeypatch.setattr(presets_mod, "MAX_PRESET_BYTES", 32)
+    big = tmp_path / "big.json"
+    big.write_text('{"gtk_theme": "' + ("a" * 100) + '"}')
+    with pytest.raises(ValueError, match="too large"):
+        PresetManager().import_preset(big)

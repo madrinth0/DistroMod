@@ -116,6 +116,8 @@ distromod wallpaper set ~/Pictures/wallpaper.png
 ```bash
 distromod font current
 distromod font list
+distromod font list --all
+distromod font list --filter sans
 distromod font set "Noto Sans" --size 11
 
 distromod color list
@@ -129,6 +131,9 @@ distromod color set BreezeDark
 # Save the current setup
 distromod preset export my-setup.json
 
+# Inspect a saved setup without applying
+distromod preset show my-setup.json
+
 # Inspect and apply a saved setup
 distromod preset import my-setup.json
 distromod preset import my-setup.json --force   # skip confirmation
@@ -141,8 +146,10 @@ change.
 
 ```bash
 distromod backup list
+distromod backup show <backup-id>
 distromod backup restore <backup-id>
 distromod backup delete <backup-id>
+distromod backup prune --keep 5
 ```
 
 ### Verbose output

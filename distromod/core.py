@@ -88,10 +88,10 @@ class DistroMod:
         adapter = self.get_adapter()
         if not adapter:
             raise RuntimeError("No desktop adapter available")
-        
+
         # Create backup before change
         self.backup_manager.create_backup([adapter.get_gtk_config_file()])
-        
+
         adapter.set_gtk_theme(theme_name)
         logger.info(f"GTK theme set to {theme_name}")
 
@@ -131,7 +131,7 @@ class DistroMod:
         adapter = self.get_adapter()
         if not adapter:
             raise RuntimeError("No desktop adapter available")
-        
+
         self.backup_manager.create_backup([adapter.get_icon_config_file()])
         adapter.set_icon_theme(theme_name)
         logger.info(f"Icon theme set to {theme_name}")
@@ -196,6 +196,7 @@ class DistroMod:
         adapter = self.get_adapter()
         if not adapter or not adapter.supports(FEATURE_CURSOR_SIZE):
             raise RuntimeError("Cursor size customization not supported on this environment.")
+        self.backup_manager.create_backup([adapter.get_cursor_config_file()])
         adapter.set_cursor_size(size)
         logger.info(f"Cursor size set to {size}")
 
@@ -250,7 +251,7 @@ class DistroMod:
         adapter = self.get_adapter()
         if not adapter:
             raise RuntimeError("No desktop adapter available")
-        
+
         self.backup_manager.create_backup([adapter.get_wallpaper_config_file()])
         adapter.set_wallpaper(path)
         logger.info(f"Wallpaper set to {path}")
@@ -290,11 +291,11 @@ class DistroMod:
         """
         validate_theme_name(font_name)
         size = validate_font_size(size)
-        
+
         adapter = self.get_adapter()
         if not adapter:
             raise RuntimeError("No desktop adapter available")
-        
+
         self.backup_manager.create_backup([adapter.get_font_config_file()])
         adapter.set_font(font_name, size)
         logger.info(f"Font set to {font_name}")
@@ -343,7 +344,7 @@ class DistroMod:
         adapter = self.get_adapter()
         if not adapter:
             raise RuntimeError("No desktop adapter available")
-        
+
         config = adapter.get_current_config()
         self.preset_manager.export_preset(config, output_path)
         logger.info(f"Preset exported to {output_path}")
@@ -377,9 +378,9 @@ class DistroMod:
         adapter = self.get_adapter()
         if not adapter:
             raise RuntimeError("No desktop adapter available")
-        
+
         config = self.preset_manager.import_preset(input_path)
-        
+
         # Create backup before applying
         config_files = [
             adapter.get_gtk_config_file(),
@@ -390,8 +391,10 @@ class DistroMod:
         ]
         if adapter.supports(FEATURE_QT_THEME):
             config_files.append(adapter.get_qt_config_file())
+        if hasattr(adapter, "gtk_settings_path"):
+            config_files.append(str(adapter.gtk_settings_path(4)))
         self.backup_manager.create_backup(config_files)
-        
+
         adapter.apply_config(config)
         logger.info(f"Preset applied from {input_path}")
 
@@ -427,6 +430,16 @@ class DistroMod:
         """
         self.backup_manager.delete_backup(backup_id)
         logger.info(f"Backup {backup_id} deleted")
+
+    def get_backup(self, backup_id: str) -> Optional[Dict[str, Any]]:
+        """Return the manifest dictionary for ``backup_id``, or ``None``."""
+        return self.backup_manager.get_backup(backup_id)
+
+    def prune_backups(self, keep: int = 10) -> int:
+        """Keep only the ``keep`` most recent backups and return how many were removed."""
+        removed = self.backup_manager.prune(keep=keep)
+        logger.info("Pruned %d backup(s) (kept %d)", removed, keep)
+        return removed
 
     # -- diagnostics ----------------------------------------------------------
 

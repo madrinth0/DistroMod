@@ -146,3 +146,14 @@ def validate_font_size(size: Optional[int], minimum: int = 6, maximum: int = 72)
     if size < minimum or size > maximum:
         raise ValueError(f"Font size must be between {minimum} and {maximum}")
     return size
+
+
+def split_font_family_size(value: str) -> tuple[str, Optional[int]]:
+    """Split a font string like ``'Noto Sans 11'`` into ``('Noto Sans', 11)``."""
+    cleaned = (value or "").strip()
+    if not cleaned:
+        return "", None
+    parts = cleaned.rsplit(" ", 1)
+    if len(parts) == 2 and parts[1].isdigit():
+        return parts[0], int(parts[1])
+    return cleaned, None

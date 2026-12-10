@@ -20,17 +20,6 @@ FEATURE_COLOR_SCHEME = "color_scheme"
 FEATURE_CURSOR_SIZE = "cursor_size"
 FEATURE_QT_THEME = "qt_theme"
 
-_ALL_FEATURES = (
-    FEATURE_GTK_THEME,
-    FEATURE_ICON_THEME,
-    FEATURE_CURSOR_THEME,
-    FEATURE_WALLPAPER,
-    FEATURE_FONT,
-    FEATURE_COLOR_SCHEME,
-    FEATURE_CURSOR_SIZE,
-    FEATURE_QT_THEME,
-)
-
 
 class DesktopAdapter(ABC):
     """Abstract base class implemented by each desktop environment adapter.
